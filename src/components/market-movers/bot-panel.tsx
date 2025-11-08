@@ -2,8 +2,7 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BotsData } from "@/lib/types";
-import { Bot, Cpu, GitCommit, GitPullRequest, Shuffle } from "lucide-react";
-import BotAnalysisDialog from "./bot-analysis-dialog";
+import { Bot, GitCommit, GitPullRequest, Shuffle } from "lucide-react";
 
 interface BotPanelProps {
   bots: BotsData;
@@ -22,7 +21,6 @@ export default function BotPanel({ bots, gameDataString }: BotPanelProps) {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="font-headline">Bot Opponents</CardTitle>
-        <BotAnalysisDialog bots={bots} gameDataString={gameDataString} />
       </CardHeader>
       <CardContent>
         <ul className="space-y-3">

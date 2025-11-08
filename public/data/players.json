@@ -1,0 +1,13 @@
+
+[
+  { "id": "KC-15", "name": "Patrick Mahomes", "team": "KC", "position": "QB", "liquidity": 1.0 },
+  { "id": "SF-13", "name": "Brock Purdy", "team": "SF", "position": "QB", "liquidity": 1.2 },
+  { "id": "BAL-8", "name": "Lamar Jackson", "team": "BAL", "position": "QB", "liquidity": 1.1 },
+  { "id": "PHI-1", "name": "Jalen Hurts", "team": "PHI", "position": "QB", "liquidity": 1.05 },
+  { "id": "BUF-17", "name": "Josh Allen", "team": "BUF", "position": "QB", "liquidity": 1.15 },
+  { "id": "MIN-18", "name": "Justin Jefferson", "team": "MIN", "position": "WR", "liquidity": 0.9 },
+  { "id": "MIA-10", "name": "Tyreek Hill", "team": "MIA", "position": "WR", "liquidity": 0.95 },
+  { "id": "SF-23", "name": "Christian McCaffrey", "team": "SF", "position": "RB", "liquidity": 0.85 },
+  { "id": "CIN-9", "name": "Joe Burrow", "team": "CIN", "position": "QB", "liquidity": 1.0 },
+  { "id": "DAL-88", "name": "CeeDee Lamb", "team": "DAL", "position": "WR", "liquidity": 0.9 }
+]

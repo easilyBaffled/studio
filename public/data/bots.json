@@ -1,0 +1,27 @@
+
+{
+  "Pinky": {
+    "strategy": "random",
+    "aggression": 0.1,
+    "maxPositionPct": 0.25,
+    "cooldownTicks": 5
+  },
+  "Blinky": {
+    "strategy": "momentum",
+    "lookback": 10,
+    "aggression": 0.3,
+    "maxPositionPct": 0.3
+  },
+  "Inky": {
+    "strategy": "meanReversion",
+    "lookback": 15,
+    "aggression": 0.25,
+    "maxPositionPct": 0.25
+  },
+  "Clyde": {
+    "strategy": "mirror",
+    "mirrorDelay": 2,
+    "aggression": 0.8,
+    "maxPositionPct": 0.2
+  }
+}

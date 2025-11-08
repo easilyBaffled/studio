@@ -1,0 +1,16 @@
+{
+  "meta": { "defaultTicksPerSecond": 10 },
+  "frames": [
+    { "t": 0, "leagueFactor": 0.002, "vol": 0.01, "playerOverrides": { "KC-15": 0.004 } },
+    { "t": 1, "leagueFactor": -0.001, "vol": 0.012, "playerOverrides": {} },
+    { "t": 2, "leagueFactor": 0.0005, "vol": 0.009, "playerOverrides": {} },
+    { "t": 3, "leagueFactor": 0.001, "vol": 0.011, "playerOverrides": { "SF-23": -0.003 } },
+    { "t": 4, "leagueFactor": -0.0008, "vol": 0.01, "playerOverrides": {} },
+    { "t": 5, "leagueFactor": 0.0015, "vol": 0.013, "playerOverrides": {} },
+    { "t": 6, "leagueFactor": -0.002, "vol": 0.015, "playerOverrides": {} },
+    { "t": 7, "leagueFactor": 0.001, "vol": 0.01, "playerOverrides": { "MIA-10": 0.005 } },
+    { "t": 8, "leagueFactor": 0.000, "vol": 0.008, "playerOverrides": {} },
+    { "t": 9, "leagueFactor": -0.0012, "vol": 0.011, "playerOverrides": {} },
+    { "t": 10, "leagueFactor": 0.002, "vol": 0.01, "playerOverrides": {} }
+  ]
+}

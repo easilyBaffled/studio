@@ -144,7 +144,7 @@ export default function GameLayout() {
               netWorths={currentTickState.netWorths}
               traderNames={state.traderNames}
             />
-            <BotPanel bots={gameData.bots} gameDataString={JSON.stringify(gameData)} />
+            <BotPanel bots={gameData.bots} />
             <TransactionLog orders={state.history.flatMap(h => h.orders).filter(o => o.tick <= state.tick)} />
           </aside>
         </main>

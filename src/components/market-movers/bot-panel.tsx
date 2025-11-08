@@ -6,7 +6,6 @@ import { Bot, GitCommit, GitPullRequest, Shuffle } from "lucide-react";
 
 interface BotPanelProps {
   bots: BotsData;
-  gameDataString: string;
 }
 
 const strategyIcons = {
@@ -16,7 +15,7 @@ const strategyIcons = {
     mirror: <Bot className="h-4 w-4" />,
 }
 
-export default function BotPanel({ bots, gameDataString }: BotPanelProps) {
+export default function BotPanel({ bots }: BotPanelProps) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">

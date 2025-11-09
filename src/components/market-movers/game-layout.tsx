@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import useGameEngine from '@/hooks/use-game-engine';
-import type { GameData } from '@/lib/types';
+import type { GameData, TicksData } from '@/lib/types';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import Controls from './controls';
@@ -13,13 +13,21 @@ import Leaderboard from './leaderboard';
 import TransactionLog from './transaction-log';
 import BotPanel from './bot-panel';
 import Scrubber from './scrubber';
-import { DEFAULT_SESSION_DURATION_MIN, DEFAULT_TICKS_PER_SECOND } from '@/lib/game/constants';
+import { DEFAULT_TICKS_PER_SECOND } from '@/lib/game/constants';
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
+
+// Helper to get duration in minutes from TicksData
+const getDurationFromTicks = (ticksData: TicksData): number => {
+    const totalTicks = ticksData.frames.length;
+    const tps = ticksData.meta.defaultTicksPerSecond || DEFAULT_TICKS_PER_SECOND;
+    return Math.floor(totalTicks / (tps * 60));
+};
+
 
 export default function GameLayout() {
   const [gameData, setGameData] = useState<GameData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [settings] = useState({ duration: DEFAULT_SESSION_DURATION_MIN, tps: DEFAULT_TICKS_PER_SECOND });
+  const [settings, setSettings] = useState({ duration: 1, tps: DEFAULT_TICKS_PER_SECOND });
 
   useEffect(() => {
     async function loadData() {
@@ -44,6 +52,10 @@ export default function GameLayout() {
         if (!ticks || !ticks.frames || ticks.frames.length === 0) throw new Error('Invalid or empty ticks.json');
         if (!bots || Object.keys(bots).length === 0) throw new Error('Invalid or empty bots.json');
 
+        setSettings({
+            duration: getDurationFromTicks(ticks),
+            tps: ticks.meta.defaultTicksPerSecond || DEFAULT_TICKS_PER_SECOND,
+        });
         setGameData({ players, ticks, bots });
       } catch (e: any) {
         setError(e.message);

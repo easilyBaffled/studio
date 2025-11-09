@@ -5,4 +5,4 @@ export const MIN_PRICE = 1;
 export const MAX_ORDER_QUANTITY = 1000;
 export const INITIAL_PLAYER_PRICE = 100;
 export const DEFAULT_SESSION_DURATION_MIN = 3;
-export const DEFAULT_TICKS_PER_SECOND = 10;
+export const DEFAULT_TICKS_PER_SECOND = 0.2;

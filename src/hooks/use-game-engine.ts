@@ -180,7 +180,8 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         return state;
       }
        if (newTick > state.tick) { // Stepping forward
-        return reducer({...state, status: 'paused' }, { type: 'RUN_TICK' });
+         const nextState = reducer({...state, tick: newTick-1}, { type: 'RUN_TICK' });
+         return {...nextState, status: 'paused'};
        }
       // Stepping back just changes the current tick
       return { ...state, tick: newTick };
@@ -245,7 +246,7 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
   useEffect(() => {
     if (gameData) {
       dispatch({ type: 'LOAD_DATA_SUCCESS', payload: { gameData, settings } });
-    } else {
+    } else if (!state.gameData) { // only dispatch failure if we don't already have data
       dispatch({ type: 'LOAD_DATA_FAILURE', payload: 'Failed to load simulation data.' });
     }
   }, [gameData, settings.duration, settings.tps]);

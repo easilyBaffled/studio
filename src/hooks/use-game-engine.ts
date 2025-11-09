@@ -60,6 +60,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         lastTickSeen: 0,
         history: [initialTickState],
         selectedPlayerId: gameData.players[0]?.id || '',
+        gameData,
       };
     }
     case 'LOAD_DATA_FAILURE':
@@ -74,7 +75,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
       return { ...state, status: 'paused' };
     
     case 'RUN_TICK': {
-      if (state.status !== 'running' && state.status !== 'paused') return state;
+      if (state.status !== 'running' || !state.gameData) return state;
       const { tick, history } = state;
 
       if (tick + 1 >= state.maxTicks) {
@@ -204,7 +205,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
     case 'RESET_GAME': {
       humanOrdersQueue = [];
       const resetState = reducer(state, { type: 'LOAD_DATA_SUCCESS', payload: action.payload });
-      return { ...resetState, seed: state.seed };
+      return { ...resetState, seed: state.seed, gameData: action.payload.gameData };
     }
       
     case 'UPDATE_SETTING': {
@@ -226,7 +227,7 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     maxTicks: 0,
     ticksPerSecond: settings.tps,
     lastTickSeen: 0,
-history: [],
+    history: [],
     selectedPlayerId: '',
     seed: 'mcqueen',
     traderNames: {
@@ -236,8 +237,8 @@ history: [],
       Inky: 'Inky',
       Clyde: 'Clyde',
     },
-    gameData,
-  } as unknown as GameState);
+    gameData: null,
+  } as GameState);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 

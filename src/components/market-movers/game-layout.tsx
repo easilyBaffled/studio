@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 // Helper to get duration in minutes from TicksData
 const getDurationFromTicks = (ticksData: TicksData): number => {
     const totalTicks = ticksData.frames.length;
-    const tps = ticksData.meta.defaultTicksPerSecond || DEFAULT_TICKS_PER_SECOND;
+    const tps = DEFAULT_TICKS_PER_SECOND;
     return Math.floor(totalTicks / (tps * 60));
 };
 
@@ -54,7 +54,7 @@ export default function GameLayout() {
 
         setSettings({
             duration: getDurationFromTicks(ticks),
-            tps: ticks.meta.defaultTicksPerSecond || DEFAULT_TICKS_PER_SECOND,
+            tps: DEFAULT_TICKS_PER_SECOND,
         });
         setGameData({ players, ticks, bots });
       } catch (e: any) {

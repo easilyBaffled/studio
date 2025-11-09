@@ -21,7 +21,7 @@ export function validateOrder(
   }
 
   if (order.type === 'buy') {
-    const cost = order.quantity * order.price;
+    const cost = order.quantity * currentPrice;
     if (cost > portfolio.cash) {
       return { isValid: false, message: 'Insufficient cash.' };
     }

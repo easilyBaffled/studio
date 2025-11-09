@@ -51,11 +51,13 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         netWorths: initialNetWorths,
       };
 
+      const maxTicks = gameData.ticks.frames.length;
+
       return {
         ...state,
         status: 'ready',
         tick: 0,
-        maxTicks: settings.duration * 60 * settings.tps,
+        maxTicks: maxTicks,
         ticksPerSecond: settings.tps,
         lastTickSeen: 0,
         history: [initialTickState],
@@ -249,7 +251,7 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     } else if (!state.gameData) { // only dispatch failure if we don't already have data
       dispatch({ type: 'LOAD_DATA_FAILURE', payload: 'Failed to load simulation data.' });
     }
-  }, [gameData, settings.duration, settings.tps]);
+  }, [gameData, settings]);
 
 
   useEffect(() => {

@@ -51,7 +51,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         netWorths: initialNetWorths,
       };
 
-      const maxTicks = gameData.ticks.frames.length;
+      const maxTicks = 200;
 
       return {
         ...state,
@@ -90,7 +90,8 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
       const prevTickState = newHistory[newTick - 1];
 
       // Step 1: Calculate new prices
-      const tickFrame = state.gameData.ticks.frames[newTick];
+      // Use modulo to loop through tick frames if maxTicks > available frames
+      const tickFrame = state.gameData.ticks.frames[newTick % state.gameData.ticks.frames.length];
       if (!tickFrame) {
         console.error(`Missing tick frame for tick ${newTick}`);
         return { ...state, status: 'finished' };

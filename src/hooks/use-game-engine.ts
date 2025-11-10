@@ -16,13 +16,13 @@ type Action =
   | { type: 'RUN_TICK' }
   | { type: 'STEP'; payload: number } // 1 for forward, -1 for back
   | { type: 'SCRUB_TO_TICK'; payload: number }
-  | { type: 'PLACE_HUMAN_ORDER'; payload: Omit<Order, 'id' | 'traderId' | 'tick' | 'price'> }
+  | { type: 'PLACE_HUMAN_ORDER'; payload: Omit<Order, 'id' | 'traderId' | 'tick'> }
   | { type: 'SET_SELECTED_PLAYER'; payload: string }
   | { type: 'RESET_GAME'; payload: { gameData: GameData; settings: { duration: number; tps: number } } }
   | { type: 'UPDATE_SETTING'; payload: { key: 'seed' | 'duration' | 'tps'; value: string | number } };
 
 
-let humanOrdersQueue: Omit<Order, 'id' | 'traderId' | 'tick'| 'price'>[] = [];
+let humanOrdersQueue: Omit<Order, 'id' | 'traderId' | 'tick'>[] = [];
 
 function calculateNetWorth(portfolio: TickState['portfolios'][TraderId], prices: TickState['prices']): number {
   const positionsValue = Object.entries(portfolio.positions).reduce(
@@ -131,7 +131,6 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
             ...o,
             tick: newTick,
             traderId: 'human',
-            price: newPrices[o.playerId]
           }));
           humanOrdersQueue = []; // Clear queue
         } else {
@@ -272,7 +271,7 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     };
   }, [state.status, state.ticksPerSecond]);
 
-  const placeHumanOrder = useCallback((order: Omit<Order, 'id'| 'traderId' | 'tick' | 'price'>) => {
+  const placeHumanOrder = useCallback((order: Omit<Order, 'id'| 'traderId' | 'tick'>) => {
     dispatch({ type: 'PLACE_HUMAN_ORDER', payload: order });
   }, []);
 

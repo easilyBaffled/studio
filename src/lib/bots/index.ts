@@ -8,7 +8,7 @@ type BotDecisionFn = (
   botConfig: BotConfig,
   gameState: GameState,
   players: Player[]
-) => Order[];
+) => Omit<Order, 'id'>[];
 
 const getBotPortfolio = (botId: TraderId, tickState: TickState) => {
   return tickState.portfolios[botId] || { cash: INITIAL_CASH, positions: {} };
@@ -25,7 +25,7 @@ const getPreviousTickState = (gameState: GameState, lookback: number): TickState
 const decideRandom: BotDecisionFn = (botId, botConfig, gameState, players) => {
   const { tick, seed } = gameState;
   const { aggression, cooldownTicks = 1 } = botConfig;
-  const orders: Order[] = [];
+  const orders: Omit<Order, 'id'>[] = [];
 
   if (tick % cooldownTicks !== 0) {
     return [];
@@ -54,7 +54,7 @@ const decideRandom: BotDecisionFn = (botId, botConfig, gameState, players) => {
       const quantity = Math.floor(maxSpend / price);
       const order: Omit<Order, 'id'> = { tick, traderId: botId, playerId: player.id, type: 'buy', quantity, price };
       if (validateOrder(order, portfolio, netWorth, price).isValid) {
-        orders.push({ ...order, id: `${tick}-${botId}-${player.id}` });
+        orders.push(order);
       }
     } else { // sell
       const position = portfolio.positions[player.id] || 0;
@@ -62,7 +62,7 @@ const decideRandom: BotDecisionFn = (botId, botConfig, gameState, players) => {
         const quantity = Math.ceil(position * aggression);
          const order: Omit<Order, 'id'> = { tick, traderId: botId, playerId: player.id, type: 'sell', quantity, price };
          if (validateOrder(order, portfolio, netWorth, price).isValid) {
-          orders.push({ ...order, id: `${tick}-${botId}-${player.id}` });
+          orders.push(order);
         }
       }
     }
@@ -82,7 +82,7 @@ const decideMomentum: BotDecisionFn = (botId, botConfig, gameState, players) => 
   const portfolio = getBotPortfolio(botId, currentTickState);
   const netWorth = currentTickState.netWorths[botId] || INITIAL_CASH;
   
-  const orders: Order[] = [];
+  const orders: Omit<Order, 'id'>[] = [];
 
   for (const player of players) {
     const currentPrice = currentTickState.prices[player.id];
@@ -97,7 +97,7 @@ const decideMomentum: BotDecisionFn = (botId, botConfig, gameState, players) => 
         const quantity = Math.floor(spend / currentPrice);
         const order: Omit<Order, 'id'> = { tick, traderId: botId, playerId: player.id, type: 'buy', quantity, price: currentPrice };
         if (validateOrder(order, portfolio, netWorth, currentPrice).isValid) {
-          orders.push({ ...order, id: `${tick}-${botId}-${player.id}-buy` });
+          orders.push(order);
         }
       } 
       // Sell losers
@@ -107,7 +107,7 @@ const decideMomentum: BotDecisionFn = (botId, botConfig, gameState, players) => 
           const quantity = Math.ceil(position * aggression * Math.abs(priceChangePct));
           const order: Omit<Order, 'id'> = { tick, traderId: botId, playerId: player.id, type: 'sell', quantity, price: currentPrice };
           if (validateOrder(order, portfolio, netWorth, currentPrice).isValid) {
-            orders.push({ ...order, id: `${tick}-${botId}-${player.id}-sell` });
+            orders.push(order);
           }
         }
       }
@@ -128,7 +128,7 @@ const decideMeanReversion: BotDecisionFn = (botId, botConfig, gameState, players
   const portfolio = getBotPortfolio(botId, currentTickState);
   const netWorth = currentTickState.netWorths[botId] || INITIAL_CASH;
 
-  const orders: Order[] = [];
+  const orders: Omit<Order, 'id'>[] = [];
 
   for (const player of players) {
     const currentPrice = currentTickState.prices[player.id];
@@ -143,7 +143,7 @@ const decideMeanReversion: BotDecisionFn = (botId, botConfig, gameState, players
         const quantity = Math.floor(spend / currentPrice);
         const order: Omit<Order, 'id'> = { tick, traderId: botId, playerId: player.id, type: 'buy', quantity, price: currentPrice };
         if (validateOrder(order, portfolio, netWorth, currentPrice).isValid) {
-          orders.push({ ...order, id: `${tick}-${botId}-${player.id}-buy` });
+          orders.push(order);
         }
       } 
       // Sell winners (that have risen)
@@ -153,7 +153,7 @@ const decideMeanReversion: BotDecisionFn = (botId, botConfig, gameState, players
           const quantity = Math.ceil(position * aggression * priceChangePct);
           const order: Omit<Order, 'id'> = { tick, traderId: botId, playerId: player.id, type: 'sell', quantity, price: currentPrice };
           if (validateOrder(order, portfolio, netWorth, currentPrice).isValid) {
-            orders.push({ ...order, id: `${tick}-${botId}-${player.id}-sell` });
+            orders.push(order);
           }
         }
       }
@@ -178,7 +178,7 @@ const decideMirror: BotDecisionFn = (botId, botConfig, gameState, players) => {
 
   const portfolio = getBotPortfolio(botId, currentTickState);
   const netWorth = currentTickState.netWorths[botId] || INITIAL_CASH;
-  const orders: Order[] = [];
+  const orders: Omit<Order, 'id'>[] = [];
 
   for (const humanOrder of humanOrders) {
     const price = currentTickState.prices[humanOrder.playerId];
@@ -190,7 +190,7 @@ const decideMirror: BotDecisionFn = (botId, botConfig, gameState, players) => {
         price,
       };
       if(validateOrder(mirrorOrder, portfolio, netWorth, price).isValid) {
-        orders.push({ ...mirrorOrder, id: `${tick}-${botId}-${mirrorOrder.playerId}` });
+        orders.push(mirrorOrder);
       }
     }
   }
@@ -211,7 +211,7 @@ export const getBotOrders = (
   botConfig: BotConfig,
   gameState: GameState,
   players: Player[]
-): Order[] => {
+): Omit<Order, 'id'>[] => {
   const decisionFn = strategyMap[botConfig.strategy];
   if (decisionFn) {
     return decisionFn(botId, botConfig, gameState, players);

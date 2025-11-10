@@ -71,6 +71,7 @@ export interface GameState {
   selectedPlayerId: string;
   seed: string;
   traderNames: Record<TraderId, string>;
+  gameData: GameData | null;
 }
 
 export interface GameData {

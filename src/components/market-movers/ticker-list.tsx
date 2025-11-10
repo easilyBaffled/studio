@@ -18,7 +18,7 @@ interface TickerListProps {
   tick: number;
   selectedPlayerId: string;
   onSelectPlayer: (id: string) => void;
-  onOrder: (order: Omit<Order, 'id' | 'traderId' | 'tick' | 'price'>) => void;
+  onOrder: (order: Omit<Order, 'id' | 'traderId' | 'tick'>) => void;
   disabled: boolean;
 }
 
@@ -35,7 +35,7 @@ function OrderPopover({ player, price, onOrder, disabled, onOpenChange }: OrderP
 
   const handleOrder = (type: 'buy' | 'sell') => {
     if (quantity > 0) {
-      onOrder({ playerId: player.id, type, quantity });
+      onOrder({ playerId: player.id, type, quantity, price });
       onOpenChange(false);
     }
   };

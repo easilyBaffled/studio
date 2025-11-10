@@ -16,13 +16,13 @@ type Action =
   | { type: 'RUN_TICK' }
   | { type: 'STEP'; payload: number } // 1 for forward, -1 for back
   | { type: 'SCRUB_TO_TICK'; payload: number }
-  | { type: 'PLACE_HUMAN_ORDER'; payload: Omit<Order, 'id' | 'traderId' | 'tick' | 'price'> }
+  | { type: 'PLACE_HUMAN_ORDER'; payload: Omit<Order, 'id' | 'traderId' | 'tick'> }
   | { type: 'SET_SELECTED_PLAYER'; payload: string }
   | { type: 'RESET_GAME'; payload: { gameData: GameData; settings: { duration: number; tps: number } } }
   | { type: 'UPDATE_SETTING'; payload: { key: 'seed' | 'duration' | 'tps'; value: string | number } };
 
 
-let humanOrdersQueue: Omit<Order, 'id' | 'traderId' | 'tick' | 'price'>[] = [];
+let humanOrdersQueue: Omit<Order, 'id' | 'traderId' | 'tick'>[] = [];
 
 function calculateNetWorth(portfolio: TickState['portfolios'][TraderId], prices: TickState['prices']): number {
   const positionsValue = Object.entries(portfolio.positions).reduce(
@@ -35,7 +35,7 @@ function calculateNetWorth(portfolio: TickState['portfolios'][TraderId], prices:
 const reducer: Reducer<GameState, Action> = (state, action): GameState => {
   switch (action.type) {
     case 'LOAD_DATA_SUCCESS': {
-      const { gameData, settings } = action.payload;
+      const { gameData } = action.payload;
       const initialPrices = gameData.players.reduce((acc, p) => ({ ...acc, [p.id]: INITIAL_PLAYER_PRICE }), {});
       const initialPortfolios = ALL_TRADER_IDS.reduce((acc, id) => ({
         ...acc,
@@ -51,14 +51,11 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         netWorths: initialNetWorths,
       };
 
-      const maxTicks = gameData.ticks.frames.length;
-
       return {
         ...state,
         status: 'ready',
         tick: 0,
-        maxTicks: maxTicks,
-        ticksPerSecond: settings.tps,
+        maxTicks: 200,
         lastTickSeen: 0,
         history: [initialTickState],
         selectedPlayerId: gameData.players[0]?.id || '',
@@ -120,25 +117,31 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
       
       const traderIdsForOrders: TraderId[] = ['human', ...BOT_IDS];
       
+      // Construct a temporary partial state for this tick for decision making
+      const tempTickState: TickState = {
+        prices: newPrices,
+        portfolios: tempPortfolios, // still the previous tick's portfolios
+        orders: [], // orders for this tick are not yet known
+        netWorths: prevTickState.netWorths, // still the previous tick's net worths
+      };
+
       for (const traderId of traderIdsForOrders) {
         let potentialOrders: Omit<Order, 'id'>[] = [];
         const traderPortfolio = tempPortfolios[traderId];
         const traderNetWorth = prevTickState.netWorths[traderId] || INITIAL_CASH;
 
         if (traderId === 'human') {
-          potentialOrders = humanOrdersQueue.map(o => ({
-            ...o,
-            price: newPrices[o.playerId], // Use current price
-            tick: newTick,
-            traderId: 'human',
-          }));
-          humanOrdersQueue = []; // Clear queue
+            potentialOrders = humanOrdersQueue.map(o => ({
+                ...o,
+                tick: newTick,
+                traderId: 'human',
+            }));
+            humanOrdersQueue = []; // Clear queue
         } else {
           const botConfig = state.gameData.bots[traderId as keyof typeof state.gameData.bots];
           if (botConfig) {
-            // Pass a temporary state for bots to use for decisions
-            const tempGameStateForBot = {...state, tick: newTick, history: [...newHistory, { prices: newPrices, portfolios: tempPortfolios, orders: [], netWorths: prevTickState.netWorths }]};
-            potentialOrders = getBotOrders(traderId, botConfig, tempGameStateForBot, state.gameData.players as Player[]);
+            // Bots make decisions based on the previous state and the new prices
+             potentialOrders = getBotOrders(traderId, botConfig, { ...state, tick: newTick, history: [...newHistory, tempTickState] }, state.gameData.players as Player[]);
           }
         }
         
@@ -221,6 +224,9 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
       if (action.payload.key === 'seed') {
         return { ...state, seed: String(action.payload.value) };
       }
+      if (action.payload.key === 'tps') {
+          return {...state, ticksPerSecond: Number(action.payload.value)}
+      }
       return state;
     }
 
@@ -255,7 +261,8 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     if (gameData) {
       dispatch({ type: 'LOAD_DATA_SUCCESS', payload: { gameData, settings } });
     } else if (!state.gameData) { // only dispatch failure if we don't already have data
-      dispatch({ type: 'LOAD_DATA_FAILURE', payload: 'Failed to load simulation data.' });
+      // This is commented out to prevent premature errors during hot reloads
+      // dispatch({ type: 'LOAD_DATA_FAILURE', payload: 'Failed to load simulation data.' });
     }
   }, [gameData, settings]);
 
@@ -277,7 +284,7 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     };
   }, [state.status, state.ticksPerSecond]);
 
-  const placeHumanOrder = useCallback((order: Omit<Order, 'id'| 'traderId' | 'tick' | 'price'>) => {
+  const placeHumanOrder = useCallback((order: Omit<Order, 'id'| 'traderId' | 'tick'>) => {
     dispatch({ type: 'PLACE_HUMAN_ORDER', payload: order });
   }, []);
 
@@ -293,14 +300,14 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     }
   }, [gameData, settings]);
   
-  const updateSetting = useCallback((key: 'seed', value: string) => {
+  const updateSetting = useCallback((key: 'seed' | 'tps', value: string | number) => {
     dispatch({ type: 'UPDATE_SETTING', payload: { key, value } });
   }, []);
 
 
   const currentTickState = state.history[state.tick];
 
-  return { state, currentTickState, dispatch, placeHumanOrder, startGame, pauseGame, step, scrubToTick, setSelectedPlayerId, resetGame, updateSetting };
+  return { state, currentTickState, placeHumanOrder, startGame, pauseGame, step, scrubToTick, setSelectedPlayerId, resetGame, updateSetting };
 };
 
 export default useGameEngine;

@@ -16,13 +16,13 @@ type Action =
   | { type: 'RUN_TICK' }
   | { type: 'STEP'; payload: number } // 1 for forward, -1 for back
   | { type: 'SCRUB_TO_TICK'; payload: number }
-  | { type: 'PLACE_HUMAN_ORDER'; payload: Omit<Order, 'id' | 'traderId' | 'tick'> }
+  | { type: 'PLACE_HUMAN_ORDER'; payload: Omit<Order, 'id' | 'traderId' | 'tick' | 'price'> }
   | { type: 'SET_SELECTED_PLAYER'; payload: string }
   | { type: 'RESET_GAME'; payload: { gameData: GameData; settings: { duration: number; tps: number } } }
   | { type: 'UPDATE_SETTING'; payload: { key: 'seed' | 'duration' | 'tps'; value: string | number } };
 
 
-let humanOrdersQueue: Omit<Order, 'id' | 'traderId' | 'tick'>[] = [];
+let humanOrdersQueue: Omit<Order, 'id' | 'traderId' | 'tick' | 'price'>[] = [];
 
 function calculateNetWorth(portfolio: TickState['portfolios'][TraderId], prices: TickState['prices']): number {
   const positionsValue = Object.entries(portfolio.positions).reduce(
@@ -51,7 +51,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         netWorths: initialNetWorths,
       };
 
-      const maxTicks = 200;
+      const maxTicks = gameData.ticks.frames.length;
 
       return {
         ...state,
@@ -90,7 +90,6 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
       const prevTickState = newHistory[newTick - 1];
 
       // Step 1: Calculate new prices
-      // Use modulo to loop through tick frames if maxTicks > available frames
       const tickFrame = state.gameData.ticks.frames[newTick % state.gameData.ticks.frames.length];
       if (!tickFrame) {
         console.error(`Missing tick frame for tick ${newTick}`);
@@ -129,6 +128,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         if (traderId === 'human') {
           potentialOrders = humanOrdersQueue.map(o => ({
             ...o,
+            price: newPrices[o.playerId], // Use current price
             tick: newTick,
             traderId: 'human',
           }));
@@ -143,17 +143,23 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         }
         
         for (const order of potentialOrders) {
-           if (order.quantity > 0 && order.quantity <= MAX_ORDER_QUANTITY) {
-             const validation = validateOrder(order, traderPortfolio, traderNetWorth, newPrices[order.playerId]);
+           const orderPrice = newPrices[order.playerId];
+           if (!orderPrice) continue;
+            
+           // Re-assign price to be sure it's the current one
+           const finalOrder = {...order, price: orderPrice};
+
+           if (finalOrder.quantity > 0 && finalOrder.quantity <= MAX_ORDER_QUANTITY) {
+             const validation = validateOrder(finalOrder, traderPortfolio, traderNetWorth, finalOrder.price);
              if (validation.isValid) {
-               currentOrders.push({ ...order, id: `${newTick}-${traderId}-${order.playerId}-${Math.random()}` });
+               currentOrders.push({ ...finalOrder, id: `${newTick}-${traderId}-${finalOrder.playerId}-${Math.random()}` });
                // Step 4: Execute orders and update portfolios immediately for this tick's calculations
-               if (order.type === 'buy') {
-                 traderPortfolio.cash -= order.quantity * newPrices[order.playerId];
-                 traderPortfolio.positions[order.playerId] = (traderPortfolio.positions[order.playerId] || 0) + order.quantity;
+               if (finalOrder.type === 'buy') {
+                 traderPortfolio.cash -= finalOrder.quantity * finalOrder.price;
+                 traderPortfolio.positions[finalOrder.playerId] = (traderPortfolio.positions[finalOrder.playerId] || 0) + finalOrder.quantity;
                } else {
-                 traderPortfolio.cash += order.quantity * newPrices[order.playerId];
-                 traderPortfolio.positions[order.playerId] -= order.quantity;
+                 traderPortfolio.cash += finalOrder.quantity * finalOrder.price;
+                 traderPortfolio.positions[finalOrder.playerId] -= finalOrder.quantity;
                }
              }
            }
@@ -182,7 +188,7 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         return state;
       }
        if (newTick > state.tick) { // Stepping forward
-         const nextState = reducer({...state, tick: newTick-1}, { type: 'RUN_TICK' });
+         const nextState = reducer({...state, tick: newTick-1, status: 'running'}, { type: 'RUN_TICK' });
          return {...nextState, status: 'paused'};
        }
       // Stepping back just changes the current tick
@@ -271,13 +277,13 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
     };
   }, [state.status, state.ticksPerSecond]);
 
-  const placeHumanOrder = useCallback((order: Omit<Order, 'id'| 'traderId' | 'tick'>) => {
+  const placeHumanOrder = useCallback((order: Omit<Order, 'id'| 'traderId' | 'tick' | 'price'>) => {
     dispatch({ type: 'PLACE_HUMAN_ORDER', payload: order });
   }, []);
 
   const startGame = useCallback(() => dispatch({ type: 'START_GAME' }), []);
   const pauseGame = useCallback(() => dispatch({ type: 'PAUSE_GAME' }), []);
-  const step = useCallback((direction: number) => dispatch({ type: 'STEP', payload: direction }), []);
+  const step = useCallback((direction: -1 | 1) => dispatch({ type: 'STEP', payload: direction }), []);
   const scrubToTick = useCallback((tick: number) => dispatch({ type: 'SCRUB_TO_TICK', payload: tick }), []);
   const setSelectedPlayerId = useCallback((id: string) => dispatch({ type: 'SET_SELECTED_PLAYER', payload: id }), []);
   

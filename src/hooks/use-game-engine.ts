@@ -35,7 +35,7 @@ function calculateNetWorth(portfolio: TickState['portfolios'][TraderId], prices:
 const reducer: Reducer<GameState, Action> = (state, action): GameState => {
   switch (action.type) {
     case 'LOAD_DATA_SUCCESS': {
-      const { gameData } = action.payload;
+      const { gameData, settings } = action.payload;
       const initialPrices = gameData.players.reduce((acc, p) => ({ ...acc, [p.id]: INITIAL_PLAYER_PRICE }), {});
       const initialPortfolios = ALL_TRADER_IDS.reduce((acc, id) => ({
         ...acc,
@@ -82,21 +82,39 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
       }
 
       const newTick = state.tick + 1;
-      // If we are branching, truncate history
       const newHistory = history.slice(0, newTick);
       const prevTickState = newHistory[newTick - 1];
 
-      // Step 1: Calculate new prices
-      const tickFrame = state.gameData.ticks.frames[newTick % state.gameData.ticks.frames.length];
-      if (!tickFrame) {
-        console.error(`Missing tick frame for tick ${newTick}`);
-        return { ...state, status: 'finished' };
+      // Step 1: Get all orders for the new tick
+      const ordersToProcess: Omit<Order, 'id'>[] = [];
+      
+      // Get Human orders
+      const humanOrders = humanOrdersQueue.map(o => ({ ...o, tick: newTick, traderId: 'human' as TraderId }));
+      ordersToProcess.push(...humanOrders);
+      humanOrdersQueue = []; // Clear queue
+
+      // Get Bot orders
+      for (const botId of BOT_IDS) {
+        const botConfig = state.gameData.bots[botId as keyof typeof state.gameData.bots];
+        if (botConfig) {
+          // Bots make decisions based on the previous state
+          const botOrders = getBotOrders(botId, botConfig, state, state.gameData.players as Player[]);
+          ordersToProcess.push(...botOrders.map(o => ({...o, tick: newTick, traderId: botId})));
+        }
       }
+
+      // Step 2: Calculate new prices based on previous tick's flow
       const netFlowsFromPrevTick = prevTickState.orders.reduce((acc, order) => {
         const quantity = order.type === 'buy' ? order.quantity : -order.quantity;
         acc[order.playerId] = (acc[order.playerId] || 0) + quantity;
         return acc;
       }, {} as Record<string, number>);
+      
+      const tickFrame = state.gameData.ticks.frames[newTick % state.gameData.ticks.frames.length];
+      if (!tickFrame) {
+        console.error(`Missing tick frame for tick ${newTick}`);
+        return { ...state, status: 'finished' };
+      }
 
       const newPrices = state.gameData.players.reduce((acc, player) => {
         const prevPrice = prevTickState.prices[player.id];
@@ -111,73 +129,48 @@ const reducer: Reducer<GameState, Action> = (state, action): GameState => {
         return acc;
       }, {} as TickState['prices']);
 
-      // Step 2 & 3: Get and validate all orders
-      const currentOrders: Order[] = [];
-      const tempPortfolios = JSON.parse(JSON.stringify(prevTickState.portfolios));
-      
-      const traderIdsForOrders: TraderId[] = ['human', ...BOT_IDS];
-      
-      // Construct a temporary partial state for this tick for decision making
-      const tempTickState: TickState = {
-        prices: newPrices,
-        portfolios: tempPortfolios, // still the previous tick's portfolios
-        orders: [], // orders for this tick are not yet known
-        netWorths: prevTickState.netWorths, // still the previous tick's net worths
-      };
 
-      for (const traderId of traderIdsForOrders) {
-        let potentialOrders: Omit<Order, 'id'>[] = [];
-        const traderPortfolio = tempPortfolios[traderId];
-        const traderNetWorth = prevTickState.netWorths[traderId] || INITIAL_CASH;
+      // Step 3: Execute orders and update portfolios
+      const executedOrders: Order[] = [];
+      const updatedPortfolios = JSON.parse(JSON.stringify(prevTickState.portfolios));
+      const tempNetWorths = { ...prevTickState.netWorths };
 
-        if (traderId === 'human') {
-            potentialOrders = humanOrdersQueue.map(o => ({
-                ...o,
-                tick: newTick,
-                traderId: 'human',
-            }));
-            humanOrdersQueue = []; // Clear queue
-        } else {
-          const botConfig = state.gameData.bots[traderId as keyof typeof state.gameData.bots];
-          if (botConfig) {
-            // Bots make decisions based on the previous state and the new prices
-             potentialOrders = getBotOrders(traderId, botConfig, { ...state, tick: newTick, history: [...newHistory, tempTickState] }, state.gameData.players as Player[]);
+      for (const order of ordersToProcess) {
+        const priceForOrder = newPrices[order.playerId];
+        if (!priceForOrder) continue;
+
+        const finalOrder = { ...order, price: priceForOrder };
+        const traderPortfolio = updatedPortfolios[finalOrder.traderId];
+        const traderNetWorth = calculateNetWorth(traderPortfolio, prevTickState.prices); // Use prev prices for validation consistency
+        
+        if (finalOrder.quantity > 0 && finalOrder.quantity <= MAX_ORDER_QUANTITY) {
+          const validation = validateOrder(finalOrder, traderPortfolio, traderNetWorth, finalOrder.price);
+          if (validation.isValid) {
+            executedOrders.push({ ...finalOrder, id: `${newTick}-${finalOrder.traderId}-${finalOrder.playerId}-${Math.random()}` });
+            
+            if (finalOrder.type === 'buy') {
+              traderPortfolio.cash -= finalOrder.quantity * finalOrder.price;
+              traderPortfolio.positions[finalOrder.playerId] = (traderPortfolio.positions[finalOrder.playerId] || 0) + finalOrder.quantity;
+            } else { // sell
+              traderPortfolio.cash += finalOrder.quantity * finalOrder.price;
+              traderPortfolio.positions[finalOrder.playerId] -= finalOrder.quantity;
+            }
           }
         }
-        
-        for (const order of potentialOrders) {
-           const orderPrice = newPrices[order.playerId];
-           if (!orderPrice) continue;
-            
-           // Re-assign price to be sure it's the current one
-           const finalOrder = {...order, price: orderPrice};
-
-           if (finalOrder.quantity > 0 && finalOrder.quantity <= MAX_ORDER_QUANTITY) {
-             const validation = validateOrder(finalOrder, traderPortfolio, traderNetWorth, finalOrder.price);
-             if (validation.isValid) {
-               currentOrders.push({ ...finalOrder, id: `${newTick}-${traderId}-${finalOrder.playerId}-${Math.random()}` });
-               // Step 4: Execute orders and update portfolios immediately for this tick's calculations
-               if (finalOrder.type === 'buy') {
-                 traderPortfolio.cash -= finalOrder.quantity * finalOrder.price;
-                 traderPortfolio.positions[finalOrder.playerId] = (traderPortfolio.positions[finalOrder.playerId] || 0) + finalOrder.quantity;
-               } else {
-                 traderPortfolio.cash += finalOrder.quantity * finalOrder.price;
-                 traderPortfolio.positions[finalOrder.playerId] -= finalOrder.quantity;
-               }
-             }
-           }
-        }
       }
-      
+
+      // Step 4: Calculate final net worths for the new tick
       const newNetWorths = ALL_TRADER_IDS.reduce((acc, id) => {
-        acc[id] = calculateNetWorth(tempPortfolios[id], newPrices);
+        acc[id] = calculateNetWorth(updatedPortfolios[id], newPrices);
         return acc;
       }, {} as TickState['netWorths']);
 
+
+      // Step 5: Assemble the new tick state
       const newTickState: TickState = {
         prices: newPrices,
-        portfolios: tempPortfolios,
-        orders: currentOrders,
+        portfolios: updatedPortfolios,
+        orders: executedOrders,
         netWorths: newNetWorths,
       };
 
@@ -258,10 +251,9 @@ const useGameEngine = (gameData: GameData | null, settings: { duration: number, 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    if (gameData) {
+    if (gameData && gameData.ticks) {
       dispatch({ type: 'LOAD_DATA_SUCCESS', payload: { gameData, settings } });
-    } else if (!state.gameData) { // only dispatch failure if we don't already have data
-      // This is commented out to prevent premature errors during hot reloads
+    } else if (!state.gameData) { 
       // dispatch({ type: 'LOAD_DATA_FAILURE', payload: 'Failed to load simulation data.' });
     }
   }, [gameData, settings]);

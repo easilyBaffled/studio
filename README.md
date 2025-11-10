@@ -1,68 +1,90 @@
-# Project McQueen — Market Movers POC
+# Project McQueen — Market Movers Technical Documentation
 
-This is a proof-of-concept for **Project McQueen**, a single-player, local-only NFL player "stock" trading simulation. You play as a human trader against four distinct AI opponents (bots). The entire experience runs deterministically in your browser.
+This document provides a technical overview of the Market Movers simulation, detailing the game engine, trading mechanics, and bot AI.
 
-## Quickstart
+## 1. The Game Engine (`useGameEngine` hook)
 
-This project is built with Next.js.
+The entire simulation is managed by the `useGameEngine` custom hook, which utilizes a `useReducer` pattern to handle state transitions. The engine is deterministic, meaning the same seed and sequence of actions will always produce the same outcome.
 
-### 1. Installation
+### Core Concepts
 
-First, install the necessary npm packages:
+-   **State (`GameState`)**: A single object that holds the entire simulation's state, including status (running, paused), tick count, price history, portfolios, and more.
+-   **Ticks**: The simulation proceeds in discrete time steps called "ticks." At each tick, prices are updated, and trades are executed.
+-   **History**: The state of every tick is stored in a `history` array. This allows for scrubbing back and forth through time.
+-   **Branching**: If you go back to a previous tick and perform a new action (like placing a trade), you create a new "branch" of history. The old future is discarded, and a new one is generated from that point.
 
-```bash
-npm install
-```
+### The Tick Cycle (`RUN_TICK` action)
 
-### 2. Running the Development Server
+When the engine advances one tick, the following sequence occurs:
 
-To start the development server, run:
+1.  **Gather Orders**: The engine collects trade orders from all participants for the upcoming tick.
+    -   **Human Orders**: Your trades are placed into a queue.
+    -   **Bot Orders**: Each bot's decision-making function is called to determine its trades.
+2.  **Calculate Net Flow**: The engine sums up the total `buy` and `sell` quantities for each player from the *previous* tick's executed orders. This net flow (`netFlow`) represents the demand pressure that will influence the new price.
+3.  **Calculate New Prices**: For each player, a new price is calculated using the `calculateNextPrice` function. This function considers:
+    -   The previous price.
+    -   Market-wide factors from `ticks.json`.
+    -   Player-specific news from `ticks.json`.
+    -   Random volatility (derived deterministically from the seed).
+    -   The `netFlow` calculated in the previous step.
+4.  **Execute New Orders**: The new orders gathered in step 1 are now processed:
+    -   Each order is validated against the trader's portfolio (e.g., checking for sufficient cash for a buy or shares for a sell) using the **newly calculated prices**.
+    -   Valid orders are executed, and the trader's portfolio (cash and positions) is updated immediately.
+    -   All executed orders for the current tick are recorded.
+5.  **Update Net Worths**: The net worth of every trader is recalculated based on their new portfolio and the new market prices.
+6.  **Commit State**: The new state for the completed tick (prices, portfolios, orders, net worths) is saved to the `history` array.
 
-```bash
-npm run dev
-```
+---
 
-Open [http://localhost:9002](http://localhost:9002) with your browser to see the result.
+## 2. Trading Mechanics
 
-## How to Use the App
+Trading is designed to be simple yet impactful.
 
--   **Choose a Seed**: The simulation is deterministic. The `seed` in the top control bar determines all random events. Using the same seed will produce the same market conditions on every run.
--   **Start/Pause a Session**: Use the "Start" button to begin the simulation. You can "Pause" at any time to analyze the market or step through time manually.
--   **Step Backward/Forward**: When the simulation is paused, use the "Step Back" and "Step Forward" buttons to move one tick at a time.
--   **Timeline Scrubber**: Drag the scrubber to any point in the session's history. When you resume or step from that point, you create a new "branch" in the timeline. The original future is discarded.
--   **Adjust Tick Speed and Duration**: Before starting, you can configure the session duration and the number of ticks per second.
--   **Interpret the Leaderboard**: The leaderboard on the right shows the real-time net worth of the human player and all four bots. Your goal is to finish at the top.
+### Placing an Order
 
-## JSON Schema Summary
+When you click "Trade" and execute a "Buy" or "Sell," you are not trading instantly. Instead, your order is placed into a queue for the **next tick**.
 
-The simulation is configured by three files in the `/public/data/` directory.
+-   **Price Uncertainty**: The price you see when placing an order is the price from the *current* tick. Your order will be executed at the price calculated for the *next* tick, which may be higher or lower.
+-   **Order Validation**: Your order is only executed if it's valid at the time of processing.
+    -   A **buy** order will fail if you don't have enough cash to cover the cost at the new price.
+    -   A **sell** order will fail if you don't own the shares you're trying to sell.
 
--   `players.json`: A list of all tradable NFL players. The `liquidity` field affects how much the price moves in response to trading volume.
--   `ticks.json`: Defines the exogenous market schedule. Each "frame" represents a tick and contains a `leagueFactor` (market-wide sentiment), `vol` (base volatility), and any `playerOverrides` for news specific to a player.
--   `bots.json`: Contains the configuration and strategy parameters for the four AI opponents: Pinky, Blinky, Inky, and Clyde.
+### How Trades Affect Prices (Endogenous Flow)
 
-## Determinism Contract
+Your trades directly influence the market. The `calculateNextPrice` function includes an "endogenous" component based on net order flow.
 
-Reproducibility is a core feature. The entire simulation's randomness is derived from a single `seed` value. A stateless pseudo-random number generator (pRNG) function, `randn(seed, tickIndex, playerId)`, is used to generate volatility shocks.
+-   **Net Buys**: If a player has more `buy` volume than `sell` volume in a tick, their price will be pushed upward in the following tick.
+-   **Net Sells**: Conversely, more `sell` volume pushes the price downward.
+-   **Liquidity**: A player's `liquidity` attribute dampens this effect. High-liquidity players (like top QBs) require a much larger net flow to move their price compared to low-liquidity players.
 
-This guarantees that for a given seed and an identical sequence of user actions up to a certain tick, the entire state of the game (prices, portfolios, etc.) will be **exactly the same**, every time.
+---
 
-## Branching Semantics
+## 3. Bot AI
 
-The application records the state of every tick. When you use the timeline scrubber or step-back button to return to a past tick `t`, you are effectively rewinding time.
+The four bots—Pinky, Blinky, Inky, and Clyde—each use a distinct, rule-based strategy defined in `public/data/bots.json`. Their decision logic is implemented in `src/lib/bots/index.ts`.
 
-If you then place a trade or resume the simulation, you start a new branch. The old future from tick `t+1` onwards is erased, and a new history is generated based on your new actions. The exogenous market events (from `ticks.json`) will remain the same, but the endogenous price movements caused by new trades will create a divergent timeline.
+### Bot Decision Process
 
-## Known Limitations & Next Steps
+At the start of each tick, the `getBotOrders` function is called for each bot. This function runs the corresponding strategy to generate a list of desired trades.
 
-### Limitations
+1.  **Pinky (Random)**:
+    -   Acts based on a random chance determined by its `aggression` level.
+    -   If it decides to act, it randomly picks a player and randomly chooses to buy or sell.
+    -   The quantity is a factor of its aggression and available cash/shares.
 
-1.  **No Trading Costs**: The simulation does not include transaction fees, taxes, or bid-ask spreads.
-2.  **Simple Bot AI**: Bot strategies are rule-based and do not adapt their core logic.
-3.  **Market Model**: The pricing model is a simplified abstraction and does not account for complex factors like order book depth or slippage.
+2.  **Blinky (Momentum)**:
+    -   Analyzes price changes over a `lookback` period (e.g., the last 10 ticks).
+    -   It **buys** players whose prices have been trending upwards.
+    -   It **sells** players whose prices have been trending downwards.
+    -   The size of its trade is proportional to the strength of the trend.
 
-### Next Steps
+3.  **Inky (Mean Reversion)**:
+    -   Operates on the belief that prices will revert to their average.
+    -   It **buys** players whose prices have recently dropped, expecting them to bounce back.
+    -   It **sells** players whose prices have recently risen, expecting them to fall.
+    -   It uses the same `lookback` period as the Momentum bot to identify these opportunities.
 
-1.  **Introduce Slippage and Fees**: Add a configurable transaction fee and a slippage model where large orders move the price.
-2.  **Richer Bot AI**: Implement more sophisticated AI, potentially using machine learning models for decision-making.
-3.  **Real-time News Events**: Introduce a system for randomly injecting significant "news" events during a session that dramatically impact specific players or the entire league.
+4.  **Clyde (Mirror)**:
+    -   This bot directly mimics the human player's trades.
+    -   It looks at the trades you executed on a previous tick (defined by `mirrorDelay`).
+    -   It will attempt to execute the same trades (buy what you bought, sell what you sold), scaled by its `aggression` factor.
